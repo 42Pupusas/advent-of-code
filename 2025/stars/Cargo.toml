@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 
 day-one = { path = "../day-one" }
+day-two = { path = "../day-two" }
