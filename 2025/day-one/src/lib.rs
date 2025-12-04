@@ -8,8 +8,8 @@ pub enum DayOneError {
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct DialLock {
-    pos: u64,
-    size: u64,
+    pos: i32,
+    size: i32,
 }
 
 impl DialLock {
@@ -19,15 +19,13 @@ impl DialLock {
     /// # Errors
     ///
     /// Returns an error if any line in the sequence is invalid.
-    pub fn read_sequence_with_clicks(&mut self, sequence: &str) -> Result<(u64, u64), DayOneError> {
+    pub fn read_sequence_with_clicks(&mut self, sequence: &str) -> Result<(i32, i32), DayOneError> {
         sequence.lines().try_fold((0, 0), |acc, line| {
             let rotation = line.parse::<Rotation>().inspect_err(|e| {
                 println!("Error parsing line {line}: {e:#?}");
             })?;
             let did_wrap = self.rotate(rotation);
-            let did_click = u64::from(self.zero_click());
-            dbg!(&did_wrap, &did_click);
-            Ok((acc.0 + did_wrap + did_click, acc.1 + 1))
+            Ok((acc.0 + did_wrap, acc.1 + 1))
         })
     }
     /// Reads a sequence of rotations from a string and returns the number of clicks that pass
@@ -46,98 +44,22 @@ impl DialLock {
         })
     }
 
-    const fn ai_rotate(&mut self, rotation: Rotation) -> u64 {
-        let size = self.size;
-        let pos_before = self.pos;
-
-        // decompose steps into whole cycles + remainder
-        let (q, r) = match rotation {
-            Rotation::Right(steps) | Rotation::Left(steps) => (steps / size, steps % size),
-        };
-
-        // compute wraps using only small sums (pos_before < size, r < size => pos_before + r < 2*size)
-        let mut did_wrap = match rotation {
-            Rotation::Right(_) => {
-                let crosses = (pos_before + r) >= size; // strict > would ignore exact hits
-                q + (if crosses { 1 } else { 0 })
-            }
-            Rotation::Left(_) => {
-                if pos_before == 0 {
-                    0 // per your rule: starting at 0 never counts as a wrap when going left
-                } else {
-                    let crosses = r > pos_before;
-                    q + (if crosses { 1 } else { 0 })
-                }
-            }
-        };
-
-        // compute final position (safe arithmetic)
-        let final_pos = match rotation {
-            Rotation::Right(_) => (pos_before + r) % size,
-            Rotation::Left(_) => {
-                // pos_before - r in modulo space; avoid negative by adding size first
-                if r == 0 {
-                    pos_before
-                } else {
-                    (pos_before + size - r) % size
-                }
-            }
-        };
-
-        // If we landed exactly on 0 and steps > 0, it should NOT count as a wrap.
-        // (This removes the false "wrap + click" when you land exactly at 0.)
-        let steps_nonzero = match rotation {
-            Rotation::Right(steps) | Rotation::Left(steps) => steps > 0,
-        };
-        if steps_nonzero && final_pos == 0 && did_wrap > 0 {
-            did_wrap -= 1;
+    const fn rotate(&mut self, rotation: Rotation) -> i32 {
+        let mut zeroes = 0;
+        let distance = rotation.steps();
+        if self.pos == 0 && distance < 0 {
+            zeroes -= 1;
         }
-
-        // perform the actual rotation (unchanged semantics)
-        match rotation {
-            Rotation::Left(steps) => {
-                let steps = steps % size;
-                if self.pos >= steps {
-                    self.pos -= steps;
-                } else {
-                    self.pos = self.pos + size - steps;
-                }
-            }
-            Rotation::Right(steps) => {
-                self.pos = (self.pos + steps) % size;
-            }
+        self.pos += distance;
+        zeroes += self.pos.div_euclid(self.size).abs();
+        self.pos = self.pos.rem_euclid(self.size);
+        if self.pos == 0 && distance < 0 {
+            zeroes += 1;
         }
-
-        did_wrap
-    }
-
-    const fn rotate(&mut self, rotation: Rotation) -> u64 {
-        let mut full_rotations = match rotation {
-            Rotation::Right(steps) | Rotation::Left(steps) => steps / self.size,
-        };
-        match rotation {
-            Rotation::Left(steps) => {
-                let steps = steps % self.size;
-                if self.pos >= steps {
-                    self.pos -= steps;
-                } else {
-                    if self.pos != 0 {
-                        full_rotations += 1;
-                    }
-                    self.pos = self.pos + self.size - steps;
-                }
-            }
-            Rotation::Right(steps) => {
-                if self.pos + (steps % self.size) > self.size {
-                    full_rotations += 1;
-                }
-                self.pos = (self.pos + steps) % self.size;
-            }
-        }
-        full_rotations
+        zeroes
     }
     #[must_use]
-    const fn zero_click(&self) -> bool {
+    const fn zero_click(self) -> bool {
         self.pos == 0
     }
 }
@@ -150,14 +72,14 @@ impl Default for DialLock {
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Rotation {
-    Left(u64),
-    Right(u64),
+    Left(i32),
+    Right(i32),
 }
 impl Rotation {
-    const fn steps(&self) -> f64 {
+    const fn steps(self) -> i32 {
         match self {
-            Self::Left(steps) => -(*steps as f64),
-            Self::Right(steps) => *steps as f64,
+            Self::Left(steps) => -steps,
+            Self::Right(steps) => steps,
         }
     }
 }
@@ -240,7 +162,7 @@ L82";
     }
     #[test]
     fn rotate_a_lot() {
-        let mut lock = DialLock { pos: 0, size: 100 };
+        let mut lock = DialLock { pos: 50, size: 100 };
         let clicks = lock.read_sequence_with_clicks("R1000");
         assert_eq!(clicks, Ok((10, 1)));
         assert_eq!(lock.pos, 50);
