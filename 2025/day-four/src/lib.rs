@@ -5,6 +5,7 @@ pub enum DayFourError {
     NotADescriptionChar(u8),
 }
 
+#[repr(u8)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum GridDescription {
     Empty,
@@ -36,119 +37,126 @@ pub struct GridPosition {
     y: i32,
 }
 
-pub struct PaperGrid(std::collections::HashMap<GridPosition, GridDescription>);
+pub struct PaperGrid {
+    width: i32,
+    height: i32,
+    old_grid: Vec<GridDescription>,
+    grid: Vec<GridDescription>,
+}
 impl PaperGrid {
     #[must_use]
     pub fn count(&self, des: GridDescription) -> usize {
-        self.0.iter().filter(|(_p, d)| **d == des).count()
+        self.grid.iter().filter(|d| **d == des).count()
     }
 
+    const OFFSETS: [(i32, i32); 8] = [
+        (-1, -1),
+        (0, -1),
+        (1, -1),
+        (-1, 0),
+        (1, 0),
+        (-1, 1),
+        (0, 1),
+        (1, 1),
+    ];
+
     #[must_use]
-    pub fn is_pos_movable(
-        grid: &std::collections::HashMap<GridPosition, GridDescription>,
-        p: GridPosition,
-    ) -> bool {
-        [
-            grid.get(&GridPosition { x: p.x, y: p.y - 1 })
-                .is_some_and(|d| matches!(d, GridDescription::RollOfPaper(_))),
-            grid.get(&GridPosition { x: p.x, y: p.y + 1 })
-                .is_some_and(|d| matches!(d, GridDescription::RollOfPaper(_))),
-            grid.get(&GridPosition { x: p.x - 1, y: p.y })
-                .is_some_and(|d| matches!(d, GridDescription::RollOfPaper(_))),
-            grid.get(&GridPosition { x: p.x + 1, y: p.y })
-                .is_some_and(|d| matches!(d, GridDescription::RollOfPaper(_))),
-            grid.get(&GridPosition {
-                x: p.x + 1,
-                y: p.y + 1,
-            })
-            .is_some_and(|d| matches!(d, GridDescription::RollOfPaper(_))),
-            grid.get(&GridPosition {
-                x: p.x + 1,
-                y: p.y - 1,
-            })
-            .is_some_and(|d| matches!(d, GridDescription::RollOfPaper(_))),
-            grid.get(&GridPosition {
-                x: p.x - 1,
-                y: p.y - 1,
-            })
-            .is_some_and(|d| matches!(d, GridDescription::RollOfPaper(_))),
-            grid.get(&GridPosition {
-                x: p.x - 1,
-                y: p.y + 1,
-            })
-            .is_some_and(|d| matches!(d, GridDescription::RollOfPaper(_))),
-        ]
-        .iter()
-        .filter(|b| **b)
-        .count()
-            < 4
+    pub fn is_pos_movable(width: i32, grid: &[GridDescription], p: i32) -> bool {
+        let mut blocked = 0;
+        let px = p % width;
+
+        for (x, y) in Self::OFFSETS {
+            if x == -1 && px == 0 {
+                continue;
+            } // left edge
+            if x == 1 && px == width - 1 {
+                continue;
+            } // right edge
+            if usize::try_from(p + x + y * width)
+                .ok()
+                .and_then(|p| grid.get(p))
+                .is_some_and(|d| matches!(d, GridDescription::RollOfPaper(_)))
+            {
+                blocked += 1;
+            }
+            if blocked >= 4 {
+                return false;
+            }
+        }
+        true
     }
 
     pub fn mark(&mut self) {
-        let grid = self.0.clone();
-
-        self.0
+        self.old_grid
             .iter_mut()
+            .enumerate()
             .filter(|(p, d)| {
-                !matches!(d, GridDescription::Empty) && Self::is_pos_movable(&grid, **p)
+                !matches!(d, GridDescription::Empty)
+                    && Self::is_pos_movable(self.width, &self.grid, i32::try_from(*p).unwrap_or(0))
             })
             .for_each(|(_p, d)| *d = GridDescription::RollOfPaper(true));
+        std::mem::swap(&mut self.old_grid, &mut self.grid);
     }
 
     pub fn move_rolls(&mut self) -> usize {
-        let grid = self.0.clone();
-
-        self.0
-            .iter_mut()
-            .filter(|(p, d)| {
-                matches!(d, GridDescription::RollOfPaper(true)) && Self::is_pos_movable(&grid, **p)
-            })
-            .map(|(_p, d)| {
-                *d = GridDescription::Empty;
-            })
-            .count()
+        let mut count = 0;
+        self.old_grid.iter().enumerate().for_each(|(p, d)| {
+            if matches!(d, GridDescription::RollOfPaper(_))
+                && Self::is_pos_movable(self.width, &self.old_grid, i32::try_from(p).unwrap_or(0))
+            {
+                self.grid[p] = GridDescription::Empty;
+                count += 1;
+            } else {
+                self.grid[p] = *d;
+            }
+        });
+        std::mem::swap(&mut self.old_grid, &mut self.grid);
+        count
     }
 
     #[must_use]
     pub fn parse(grid: &str) -> Self {
-        Self(
-            grid.lines()
-                .enumerate()
-                .flat_map(|(y, line)| {
-                    line.as_bytes()
-                        .iter()
-                        .enumerate()
-                        .filter_map(move |(x, c)| {
-                            let des = GridDescription::try_from(*c)
-                                .inspect_err(|e| {
-                                    eprintln!("Error parsing char at ({x}, {y}): {e:#?}");
-                                })
-                                .ok()?;
-                            let pos = GridPosition {
-                                x: i32::try_from(x).ok()?,
-                                y: i32::try_from(y).ok()?,
-                            };
-                            Some((pos, des))
+        let height = grid.lines().count().try_into().unwrap_or(0);
+        let width = grid
+            .lines()
+            .next()
+            .map_or(0, str::len)
+            .try_into()
+            .unwrap_or(0);
+        let grid = grid
+            .lines()
+            .flat_map(|line| {
+                line.as_bytes().iter().filter_map(move |c| {
+                    GridDescription::try_from(*c)
+                        .inspect_err(|e| {
+                            eprintln!("Error parsing char at {e:#?}");
                         })
+                        .ok()
                 })
-                .fold(std::collections::HashMap::new(), |mut acc, (pos, des)| {
-                    acc.insert(pos, des);
-                    acc
-                }),
-        )
+            })
+            .collect::<Vec<_>>();
+        Self {
+            width,
+            height,
+            old_grid: grid.clone(),
+            grid,
+        }
     }
     pub fn print(&self) {
-        let x_len = self.0.keys().map(|p| p.x).max().unwrap_or(0);
-        let y_len = self.0.keys().map(|p| p.y).max().unwrap_or(0);
-        for y in 0..=y_len {
-            for x in 0..=x_len {
-                let pos = GridPosition { x, y };
-                let des = self.0.get(&pos).unwrap_or(&GridDescription::Empty);
+        for y in 0..self.height {
+            for x in 0..self.width {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+                let pos = x + y * self.width;
+                let des = usize::try_from(pos)
+                    .ok()
+                    .and_then(|p| self.grid.get(p))
+                    .unwrap_or(&GridDescription::Empty);
                 print!("{des}");
             }
             println!();
         }
-        println!();
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
 
@@ -163,7 +171,6 @@ mod tests {
         grid.print();
         let mut total_moved = 0;
         loop {
-            grid.mark();
             #[cfg(debug_assertions)]
             grid.print();
             let moved = grid.move_rolls();
