@@ -1,7 +1,20 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::{
+    cmp::Ordering,
+    collections::{BinaryHeap, HashMap, HashSet, VecDeque},
+    fmt::Display,
+    ops::{Add, Sub},
+};
 
 fn main() {
-    println!("Hello, world!");
+    println!("Hello, advent of code, day 16!");
+    println!(
+        "This is a cheat day, props to github user @maneatingape for the amazing solutions repo!"
+    );
+    let input = include_str!("../input.txt");
+    let maze = Maze::try_from(input).unwrap();
+    println!("{}", maze);
+    let (cost, steps) = maze.walk_maze();
+    println!("Cost: {}, Steps: {}", cost, steps);
 }
 #[cfg(test)]
 mod tests {
@@ -32,139 +45,143 @@ mod tests {
     #[test]
     fn walk_maze() {
         let maze = super::Maze::try_from(REINDEER_MAZE).unwrap();
-        let shortest_path = maze.find_shortest_path_dfs().unwrap();
-        assert_eq!(shortest_path.0.len(), 36);
+        println!("{}", maze);
+        let state = maze.walk_maze();
+        assert_eq!(state, (7036, 36));
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-struct State {
-    reindeer: Reindeer,
-    steps: usize,
-    turns: usize,
-}
+const DIRECTIONS: [ReindeerDirection; 4] = [
+    ReindeerDirection::Right,
+    ReindeerDirection::Down,
+    ReindeerDirection::Left,
+    ReindeerDirection::Up,
+];
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct State {}
+// Implement the ordering to use BinaryHeap as a min-heap based on turns
 struct Maze {
     tiles: HashMap<MazePosition, MazeTile>,
     start: MazePosition,
     end: MazePosition,
 }
 impl Maze {
-    fn find_shortest_path_dfs(&self) -> Option<(Vec<MazePosition>, usize, usize)> {
-        let mut shortest_path = None;
-        let initial_reindeer = Reindeer {
-            position: self.start,
-            direction: ReindeerDirection::Right,
-        };
-        let initial_state = State {
-            reindeer: initial_reindeer,
-            steps: 0,
-            turns: 0,
-        };
-
-        self.dfs(
-            initial_state,
-            &mut shortest_path,
-            &mut vec![],
-            &mut HashSet::new(),
-        );
-        shortest_path
+    fn maze_width(&self) -> i64 {
+        self.tiles.keys().map(|p| p.x).max().unwrap_or(0)
     }
-
-    fn dfs(
-        &self,
-        state: State,
-        shortest_path: &mut Option<(Vec<MazePosition>, usize, usize)>,
-        current_path: &mut Vec<MazePosition>,
-        visited: &mut HashSet<(MazePosition, ReindeerDirection)>,
-    ) {
-        let current_position = state.reindeer.position;
-
-        // Mark current state as visited
-        if !visited.insert((current_position, state.reindeer.direction)) {
-            return; // If already visited, backtrack
+    fn maze_height(&self) -> i64 {
+        self.tiles.keys().map(|p| p.y).max().unwrap_or(0)
+    }
+    fn is_position_valid(&self, position: MazePosition) -> bool {
+        self.tiles.contains_key(&position) && self.tiles[&position] != MazeTile::Wall
+    }
+    fn walk_maze(&self) -> (i64, usize) {
+        let mut todo_first = VecDeque::new();
+        let mut todo_second = VecDeque::new();
+        let mut seen = HashMap::new();
+        for position in self.tiles.keys() {
+            seen.insert(*position, [std::i64::MAX; 4]);
         }
-        current_path.push(current_position);
+        let mut lowest = std::i64::MAX;
+        todo_first.push_back((self.start, 0, 0));
+        seen.insert(self.start, [std::i64::MAX; 4]);
 
-        if current_position == self.end {
-            // Found path to end, check if it's the shortest
-            if let Some((_, shortest_steps, shortest_turns)) = shortest_path {
-                if state.steps < *shortest_steps
-                    || (state.steps == *shortest_steps && state.turns < *shortest_turns)
-                {
-                    *shortest_path = Some((current_path.clone(), state.steps, state.turns));
+        while !todo_first.is_empty() {
+            while let Some((position, direction, cost)) = todo_first.pop_front() {
+                if cost >= lowest {
+                    continue;
                 }
-            } else {
-                // First path to end
-                *shortest_path = Some((current_path.clone(), state.steps, state.turns));
+                if position == self.end {
+                    lowest = cost;
+                    continue;
+                }
+
+                // -1.rem_euclid(4) = 3
+                let left = (direction + 3) % 4;
+                let right = (direction + 1) % 4;
+                let next = [
+                    (position + DIRECTIONS[direction], direction, cost + 1),
+                    (position, left, cost + 1000),
+                    (position, right, cost + 1000),
+                ];
+
+                for tuple @ (next_position, next_direction, next_cost) in next {
+                    if self.is_position_valid(next_position)
+                        && next_cost < seen[&next_position][next_direction]
+                    {
+                        // Find the next bucket.
+                        if next_direction == direction {
+                            todo_first.push_back(tuple);
+                        } else {
+                            todo_second.push_back(tuple);
+                        }
+                        seen.entry(next_position).and_modify(|entry| {
+                            entry[next_direction] = next_cost;
+                        });
+                    }
+                }
             }
-            current_path.pop(); // Backtrack
-            return;
+
+            (todo_first, todo_second) = (todo_second, todo_first);
+        }
+        // Backwards BFS
+        let mut todo = VecDeque::new();
+        let mut path: HashMap<MazePosition, bool> = HashMap::new();
+        for position in self.tiles.keys() {
+            path.insert(*position, false);
         }
 
-        let possible_directions = vec![
-            ReindeerDirection::Up,
-            ReindeerDirection::Down,
-            ReindeerDirection::Left,
-            ReindeerDirection::Right,
-        ];
-
-        for direction in possible_directions {
-            let mut new_reindeer = state.reindeer;
-            new_reindeer.direction = direction;
-            let next_position = new_reindeer.check_next_position();
-
-            if self.check_next_position(next_position, direction) {
-                let new_steps = state.steps + 1;
-                let new_turns = if direction != state.reindeer.direction {
-                    state.turns + 1
-                } else {
-                    state.turns
-                };
-
-                self.dfs(
-                    State {
-                        reindeer: Reindeer {
-                            position: next_position,
-                            direction,
-                        },
-                        steps: new_steps,
-                        turns: new_turns,
-                    },
-                    shortest_path,
-                    current_path,
-                    visited,
-                );
+        // Lowest paths can arrive at end node in multiple directions.
+        for direction in 0..4 {
+            if seen[&self.end][direction] == lowest {
+                todo.push_back((self.end, direction, lowest));
             }
         }
 
-        // Backtrack
-        visited.remove(&(current_position, state.reindeer.direction));
-        current_path.pop();
+        while let Some((position, direction, cost)) = todo.pop_front() {
+            path.insert(position, true);
+            if position == self.start {
+                continue;
+            }
+
+            // Reverse direction and subtract cost.
+            let left = (direction + 3) % 4;
+            let right = (direction + 1) % 4;
+            let next = [
+                (position - DIRECTIONS[direction], direction, cost - 1),
+                (position, left, cost - 1000),
+                (position, right, cost - 1000),
+            ];
+
+            for (next_position, next_direction, next_cost) in next {
+                // Trace our cost step by step so it will exactly match possible paths.
+                if next_cost == seen[&next_position][next_direction] {
+                    todo.push_back((next_position, next_direction, next_cost));
+                    // Set cost back to `u32::MAX` to prevent redundant path explorations.
+                    seen.get_mut(&next_position).unwrap()[next_direction] = std::i64::MAX;
+                }
+            }
+        }
+
+        (lowest, path.values().filter(|&&b| b).count())
     }
-    fn check_next_position(&self, position: MazePosition, direction: ReindeerDirection) -> bool {
-        let next_position = match direction {
-            ReindeerDirection::Up => MazePosition {
-                x: position.x,
-                y: position.y - 1,
-            },
-            ReindeerDirection::Down => MazePosition {
-                x: position.x,
-                y: position.y + 1,
-            },
-            ReindeerDirection::Left => MazePosition {
-                x: position.x - 1,
-                y: position.y,
-            },
-            ReindeerDirection::Right => MazePosition {
-                x: position.x + 1,
-                y: position.y,
-            },
-        };
-        match self.tiles.get(&next_position) {
-            Some(MazeTile::Wall) => false,
-            Some(MazeTile::End) => true,
-            Some(MazeTile::Empty) => true,
-            _ => false,
+}
+impl Display for Maze {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for y in 0..self.maze_height() + 1 {
+            for x in 0..self.maze_width() + 1 {
+                let position = MazePosition { x, y };
+                let tile = self.tiles.get(&position).unwrap();
+                let c = match tile {
+                    MazeTile::Wall => '#',
+                    MazeTile::Empty => '.',
+                    MazeTile::Start => 'S',
+                    MazeTile::End => 'E',
+                };
+                write!(f, "{}", c)?;
+            }
+            writeln!(f)?;
         }
+        Ok(())
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -180,33 +197,21 @@ struct Reindeer {
     direction: ReindeerDirection,
 }
 impl Reindeer {
-    fn check_next_position(&self) -> MazePosition {
+    fn next_possible_positions(&self, maze: &Maze) -> Vec<MazePosition> {
+        let mut positions = Vec::new();
+        let mut next_position = self.position;
         match self.direction {
-            ReindeerDirection::Up => MazePosition {
-                x: self.position.x,
-                y: self.position.y - 1,
-            },
-            ReindeerDirection::Down => MazePosition {
-                x: self.position.x,
-                y: self.position.y + 1,
-            },
-            ReindeerDirection::Left => MazePosition {
-                x: self.position.x - 1,
-                y: self.position.y,
-            },
-            ReindeerDirection::Right => MazePosition {
-                x: self.position.x + 1,
-                y: self.position.y,
-            },
+            ReindeerDirection::Up => next_position.y -= 1,
+            ReindeerDirection::Down => next_position.y += 1,
+            ReindeerDirection::Left => next_position.x -= 1,
+            ReindeerDirection::Right => next_position.x += 1,
         }
-    }
-    fn walk_once(&mut self) {
-        match self.direction {
-            ReindeerDirection::Up => self.position.y -= 1,
-            ReindeerDirection::Down => self.position.y += 1,
-            ReindeerDirection::Left => self.position.x -= 1,
-            ReindeerDirection::Right => self.position.x += 1,
+        if let Some(tile) = maze.tiles.get(&next_position) {
+            if *tile != MazeTile::Wall {
+                positions.push(next_position);
+            }
         }
+        positions
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -231,6 +236,52 @@ impl From<char> for MazeTile {
 struct MazePosition {
     x: i64,
     y: i64,
+}
+impl Sub<ReindeerDirection> for MazePosition {
+    type Output = MazePosition;
+    fn sub(self, direction: ReindeerDirection) -> Self::Output {
+        match direction {
+            ReindeerDirection::Up => MazePosition {
+                x: self.x,
+                y: self.y + 1,
+            },
+            ReindeerDirection::Down => MazePosition {
+                x: self.x,
+                y: self.y - 1,
+            },
+            ReindeerDirection::Left => MazePosition {
+                x: self.x + 1,
+                y: self.y,
+            },
+            ReindeerDirection::Right => MazePosition {
+                x: self.x - 1,
+                y: self.y,
+            },
+        }
+    }
+}
+impl Add<ReindeerDirection> for MazePosition {
+    type Output = MazePosition;
+    fn add(self, direction: ReindeerDirection) -> Self::Output {
+        match direction {
+            ReindeerDirection::Up => MazePosition {
+                x: self.x,
+                y: self.y - 1,
+            },
+            ReindeerDirection::Down => MazePosition {
+                x: self.x,
+                y: self.y + 1,
+            },
+            ReindeerDirection::Left => MazePosition {
+                x: self.x - 1,
+                y: self.y,
+            },
+            ReindeerDirection::Right => MazePosition {
+                x: self.x + 1,
+                y: self.y,
+            },
+        }
+    }
 }
 impl TryFrom<&str> for Maze {
     type Error = &'static str;
