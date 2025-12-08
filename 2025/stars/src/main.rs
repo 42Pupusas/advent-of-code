@@ -3,7 +3,175 @@ fn main() {
     // day_two();
     // day_three();
     // day_four();
-    day_five();
+    // day_five();
+    // day_six();
+    day_seven();
+}
+
+fn day_seven() {
+    let day_seven_star_one_file =
+        std::fs::read_to_string("./puzzles/d7s1.txt").expect("Could not read file");
+    let now = std::time::Instant::now();
+    let mut grid_index = vec![0; day_seven_star_one_file.lines().next().unwrap().len()];
+    let mut splits = 0;
+
+    day_seven_star_one_file.lines().for_each(|line| {
+        line.as_bytes()
+            .iter()
+            .map(|cell| day_seven::TachyonCell::from(*cell))
+            .enumerate()
+            .for_each(|(pos, cell)| {
+                if day_seven::TachyonCell::Beam == cell && grid_index.iter().all(|&cell| cell == 0)
+                {
+                    grid_index[pos] = 1;
+                }
+                if day_seven::TachyonCell::Splitter == cell && grid_index[pos] == 1 {
+                    if pos == 0 {
+                        grid_index[pos] = 0;
+                        grid_index[pos + 1] = 1;
+                    } else if pos == grid_index.len() - 1 {
+                        grid_index[pos] = 0;
+                        grid_index[pos - 1] = 1;
+                    } else {
+                        grid_index[pos] = 0;
+                        grid_index[pos - 1] = 1;
+                        grid_index[pos + 1] = 1;
+                    }
+                    splits += 1;
+                }
+            });
+    });
+
+    println!("Total beams: {splits}");
+    println!("Took {:?}", now.elapsed());
+
+    let mut timelines = vec![0; day_seven_star_one_file.lines().next().unwrap().len()];
+    day_seven_star_one_file.lines().for_each(|line| {
+        line.as_bytes()
+            .iter()
+            .map(|cell| day_seven::TachyonCell::from(*cell))
+            .enumerate()
+            .for_each(|(pos, cell)| {
+                if day_seven::TachyonCell::Beam == cell && timelines.iter().all(|&cell| cell == 0) {
+                    timelines[pos] = 1;
+                }
+                if day_seven::TachyonCell::Splitter == cell  {
+                    if pos == 0 {
+                        timelines[pos + 1] += timelines[pos];
+                        timelines[pos] = 0;
+                    } else if pos == grid_index.len() - 1 {
+                        timelines[pos - 1] += timelines[pos];
+                        timelines[pos] = 0;
+                    } else {
+                        timelines[pos - 1] += timelines[pos];
+                        timelines[pos + 1] += timelines[pos];
+                        timelines[pos] = 0;
+                    }
+                }
+            });
+    });
+    println!("Total timelines: {}", timelines.iter().sum::<u64>());
+    println!("Took {:?}", now.elapsed());
+}
+
+fn day_six() {
+    // let now = std::time::Instant::now();
+    // let Ok(solution) = std::fs::read_to_string("./puzzles/d6s1.txt")
+    //     .map_err(day_six::DaySixError::IoError)
+    //     .and_then(|input| day_six::MathHomework::new(input.as_str()))
+    //     .as_ref()
+    //     .map(day_six::MathHomework::iter)
+    //     .map(|iter| iter.map(day_six::MathExpression::eval).sum::<u64>())
+    // else {
+    //     eprintln!("Could not read input");
+    //     return;
+    // };
+
+    // println!("Homework sum: {solution}",);
+    // println!("Took {:?}", now.elapsed());
+
+    let now = std::time::Instant::now();
+    let day_six_input = std::fs::read_to_string("./puzzles/d6s1.txt").expect("Could not read file");
+    let mut homework = Vec::<day_six::CephalopodNumber<5>>::new();
+    day_six_input
+        .lines()
+        .enumerate()
+        .flat_map(|(line, line_str)| {
+            line_str
+                .as_bytes()
+                .iter()
+                .enumerate()
+                .map(move |(column, num)| (line, column, *num))
+        })
+        .for_each(|(line, column, num)| {
+            let Some(old_num) = homework.iter_mut().find(|num| num.column == column) else {
+                let mut new_num = day_six::CephalopodNumber {
+                    column,
+                    ..Default::default()
+                };
+                new_num.bytes[line] = num;
+                homework.push(new_num);
+                return;
+            };
+            old_num.bytes[line] = num;
+        });
+
+    homework.sort_by_key(|num| num.column);
+    homework.reverse();
+
+    let mut solution = 0;
+    loop {
+        let Some(ops) = homework
+            .iter()
+            .position(|num| num.bytes.iter().all(|num| *num == b' '))
+            .map(|pos| homework.drain(..=pos))
+        else {
+            let op_kind: day_six::MathOp = homework
+                .as_slice()
+                .last()
+                .and_then(|num| num.bytes.last())
+                .and_then(|num| match num {
+                    b'+' => Some(day_six::MathOp::Add),
+                    b'*' => Some(day_six::MathOp::Mul),
+                    _ => None,
+                })
+                .expect("Failed to parse input");
+            match op_kind {
+                day_six::MathOp::Add => {
+                    solution += homework.into_iter().map(|num| num.digit()).sum::<u64>();
+                }
+                day_six::MathOp::Mul => {
+                    solution += homework.into_iter().map(|num| num.digit()).product::<u64>();
+                }
+            }
+
+            break;
+        };
+        assert!(ops.len() == 4, "Too few ops: {ops:?}");
+
+        let op_kind: day_six::MathOp = ops
+            .as_slice()
+            .iter()
+            .filter_map(|num| num.bytes.last())
+            .filter_map(|num| match num {
+                b'+' => Some(day_six::MathOp::Add),
+                b'*' => Some(day_six::MathOp::Mul),
+                _ => None,
+            })
+            .next()
+            .expect(format!("Failed to parse input: {ops:?}").as_str());
+
+        match op_kind {
+            day_six::MathOp::Add => {
+                solution += ops.map(|num| num.digit()).sum::<u64>();
+            }
+            day_six::MathOp::Mul => {
+                solution += ops.map(|num| num.digit()).product::<u64>();
+            }
+        }
+    }
+    println!("Solution: {}", solution);
+    println!("Took {:?}", now.elapsed());
 }
 
 fn day_five() {
@@ -101,7 +269,6 @@ fn day_four() {
     let mut total_moved = 0;
     loop {
         let moved = grid.move_rolls();
-        grid.print();
         if moved == 0 {
             break;
         }
@@ -147,10 +314,11 @@ fn day_two() {
     let total = sanitized_input
         .iter()
         .flat_map(day_two::IdRange::range)
-        .map(day_two::ElfId::new)
-        .filter_map(|id| match id.is_valid() {
-            day_two::ElfIdCheck::Valid => None,
-            day_two::ElfIdCheck::Invalid(id) => Some(id),
+        .filter(|id| {
+            matches!(
+                day_two::ElfId::new(id.to_string().as_bytes()).is_valid(),
+                day_two::ElfIdCheck::Invalid(_)
+            )
         })
         .sum::<u64>();
     println!("Total invalid IDs: {total}",);

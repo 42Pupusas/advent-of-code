@@ -7,26 +7,25 @@ pub enum DayTwoError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
-pub enum ElfIdCheck {
+pub enum ElfIdCheck<'parse> {
     Valid,
-    Invalid(u64),
+    Invalid(&'parse [u8]),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
-pub struct ElfId {
-    id: u64,
+pub struct ElfId<'parse> {
+    id: &'parse [u8],
 }
-impl ElfId {
+impl<'parse> ElfId<'parse> {
     #[must_use]
-    pub fn is_valid(&self) -> ElfIdCheck {
-        let characters = self.id.to_string();
-        let char_len = characters.len();
+    pub fn is_valid(&'parse self) -> ElfIdCheck<'parse> {
+        let char_len = self.id.len();
         let mut chunk_len = 1;
         while chunk_len <= char_len / 2 {
-            // SAFETY: the while loop is guaranteed to terminate before the chunk_len 
+            // SAFETY: the while loop is guaranteed to terminate before the chunk_len
             // is larger than the length of the string
-            let first = &characters.as_bytes()[..chunk_len];
-            if characters.as_bytes()[chunk_len..]
+            let first = &self.id[..chunk_len];
+            if self.id[chunk_len..]
                 .chunks(chunk_len)
                 .all(|chunk| chunk == first)
             {
@@ -37,22 +36,16 @@ impl ElfId {
         ElfIdCheck::Valid
     }
     #[must_use]
-    pub fn is_valid_simple(&self) -> ElfIdCheck {
-        let characters = self.id.to_string();
-        let (first_chunk, second_chunk) = characters.split_at(characters.len() / 2);
+    pub fn is_valid_simple(&'parse self) -> ElfIdCheck<'parse> {
+        let (first_chunk, second_chunk) = self.id.split_at(self.id.len() / 2);
         if first_chunk == second_chunk {
             return ElfIdCheck::Invalid(self.id);
         }
         ElfIdCheck::Valid
     }
-
     #[must_use]
-    pub const fn new(id: u64) -> Self {
+    pub const fn new(id: &'parse [u8]) -> Self {
         Self { id }
-    }
-    #[must_use]
-    pub const fn id(&self) -> u64 {
-        self.id
     }
 }
 
@@ -104,13 +97,11 @@ mod tests {
         let total = input
             .iter()
             .flat_map(IdRange::range)
-            .map(ElfId::new)
-            .filter_map(|id| match id.is_valid() {
-                ElfIdCheck::Valid => None,
-                ElfIdCheck::Invalid(id) => {
-                    dbg!(&id);
-                    Some(id)
-                }
+            .filter(|id| {
+                matches!(
+                    ElfId::new(id.to_string().as_bytes()).is_valid(),
+                    ElfIdCheck::Invalid(_)
+                )
             })
             .sum::<u64>();
         assert_eq!(total, 4_174_379_265);
@@ -124,13 +115,11 @@ mod tests {
         };
         let invalids = first_range
             .range()
-            .map(ElfId::new)
-            .filter_map(|id| match id.is_valid() {
-                ElfIdCheck::Valid => None,
-                ElfIdCheck::Invalid(id) => {
-                    dbg!(&id);
-                    Some(id)
-                }
+            .filter(|id| {
+                matches!(
+                    ElfId::new(id.to_string().as_bytes()).is_valid(),
+                    ElfIdCheck::Invalid(_)
+                )
             })
             .count();
         assert_eq!(invalids, 2);
@@ -142,13 +131,11 @@ mod tests {
         let total = input
             .iter()
             .flat_map(IdRange::range)
-            .map(ElfId::new)
-            .filter_map(|id| match id.is_valid_simple() {
-                ElfIdCheck::Valid => None,
-                ElfIdCheck::Invalid(id) => {
-                    dbg!(&id);
-                    Some(id)
-                }
+            .filter(|id| {
+                matches!(
+                    ElfId::new(id.to_string().as_bytes()).is_valid_simple(),
+                    ElfIdCheck::Invalid(_)
+                )
             })
             .sum::<u64>();
         assert_eq!(total, 1_227_775_554);
@@ -162,13 +149,11 @@ mod tests {
         };
         let invalids = second_range
             .range()
-            .map(ElfId::new)
-            .filter_map(|id| match id.is_valid_simple() {
-                ElfIdCheck::Valid => None,
-                ElfIdCheck::Invalid(id) => {
-                    dbg!(&id);
-                    Some(id)
-                }
+            .filter(|id| {
+                matches!(
+                    ElfId::new(id.to_string().as_bytes()).is_valid_simple(),
+                    ElfIdCheck::Invalid(_)
+                )
             })
             .count();
         assert_eq!(invalids, 1);
@@ -182,8 +167,8 @@ mod tests {
         };
         assert_eq!(first_range.first_id, 11);
         assert_eq!(first_range.last_id, 22);
-        first_range.range().map(ElfId::new).for_each(|id| {
-            println!("{id:#?} is valid {:#?}", id.is_valid_simple());
+        first_range.range().map(u64::to_le_bytes).for_each(|id| {
+            println!(" is valid {:#?}", ElfId::new(&id).is_valid_simple());
         });
     }
 

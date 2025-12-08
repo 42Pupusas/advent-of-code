@@ -10,3 +10,5 @@ day-two = { path = "../day-two" }
 day-three = { path = "../day-three" }
 day-four = { path = "../day-four" }
 day-five = { path = "../day-five" }
+day-six = { path = "../day-six" }
+day-seven = { path = "../day-seven" }
