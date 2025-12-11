@@ -3,7 +3,7 @@ resolver ="2"
 members = [ "2025/day-ten", "2025/day-seven", "2025/day-six", "2025/day-five", "2025/day-four", "2025/day-three", "2025/day-two", "2025/day-one", "2025/stars",
     "days/eight", "days/eighteen", "days/eleven", "days/fifteen", "days/five", "days/four", "days/fourteen", "days/nine", "days/nineteen",
     "days/one", "days/seven", "days/seventeen", "days/six", "days/sixteen", "days/ten", "days/thirteen", "days/three", "days/twelve", "days/twenty", "days/twentyone", "days/twentythree", "days/twentytwo", "days/two",
-    "elves", "2025/day-eleven",
+    "elves", "2025/day-eleven", "2025/day-nine",
 ]
 exclude = [ "visuals" ]
 
