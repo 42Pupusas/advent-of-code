@@ -147,14 +147,6 @@ L82";
     }
 
     #[test]
-    fn read_test_file() {
-        let file = std::fs::read_to_string("../puzzles/d1s1.txt").expect("Could not read file");
-        println!("{}", file.len());
-        let lines = file.lines().count();
-        assert_eq!(lines, 4352);
-    }
-
-    #[test]
     fn read_test_file_with_clicks() {
         let mut lock = DialLock::default();
         let clicks = lock.read_sequence_with_clicks(TEST_SEQUENCE);
