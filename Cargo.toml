@@ -4,9 +4,8 @@ members = [ "2025/day-ten", "2025/day-seven", "2025/day-six", "2025/day-five", "
     # "days/eight", "days/eighteen", "days/eleven", "days/fifteen", "days/five", "days/four", "days/fourteen", "days/nine", "days/nineteen",
     # "days/one", "days/seven", "days/seventeen", "days/six", "days/sixteen", "days/ten", "days/thirteen", "days/three", "days/twelve", "days/twenty", "days/twentyone", "days/twentythree", "days/twentytwo", "days/two",
     # "elves", 
-    "2025/day-eleven", "2025/day-nine", "2025/day-twelve",
+    "2025/day-eleven", "2025/day-nine", "2025/day-twelve", "2026/day-one", "2026/day-two", "2026/day-three", "2026/day-four", "2026/day-five", "2026/day-six", "2026/day-seven", "2026/day-eight", "2026/day-nine", "2026/day-ten", "2026/day-eleven", "2026/day-twelve", "2026/stars",
 ]
 exclude = [ "visuals" ]
 
 [workspace.dependencies]
-colored = "2.1.0"
