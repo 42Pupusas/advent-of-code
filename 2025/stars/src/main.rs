@@ -5,7 +5,90 @@ fn main() {
     // day_four();
     // day_five();
     // day_six();
-    day_seven();
+    // day_seven();
+    day_eleven();
+}
+
+fn day_eleven() {
+    let day_eleven_star_one_file: &mut [u8] = std::fs::read("./puzzles/d11s1.txt")
+        .expect("Could not read file")
+        .leak();
+    let now = std::time::Instant::now();
+    let machines = day_eleven::MachineGraph(
+        day_eleven_star_one_file
+            .as_mut()
+            .split(|c| *c == b'\n')
+            .filter_map(|line| {
+                let mut split = line.split(|c| *c == b':');
+
+                let name = day_eleven::MachineName::new(split.next()?);
+                let children = split
+                    .next()?
+                    .split(|c| *c == b' ')
+                    .map(day_eleven::MachineName::new)
+                    .collect::<std::collections::HashSet<_>>();
+                Some((name, children))
+            })
+            .collect::<std::collections::HashMap<_, _>>(),
+    );
+    let mut visited = std::collections::HashSet::<day_eleven::MachineName>::new();
+    let mut memo = std::collections::HashMap::<day_eleven::MachineName, usize>::new();
+    let total = machines.dfs(
+        day_eleven::MachineName::new(b"you"),
+        day_eleven::MachineName::new(b"out"),
+        &mut visited,
+        &mut memo,
+    );
+    println!("Total paths: {}", total);
+    println!("Took {:?}", now.elapsed());
+
+    let part_two_now = std::time::Instant::now();
+
+    let machine_clone = machines.clone();
+    let task_one = std::thread::spawn(move || {
+        let mut svr_to_fft_visited = std::collections::HashSet::<day_eleven::MachineName>::new();
+        let mut memo = std::collections::HashMap::<day_eleven::MachineName, usize>::new();
+        machine_clone.dfs(
+            day_eleven::MachineName::new(b"fft"),
+            day_eleven::MachineName::new(b"dac"),
+            &mut svr_to_fft_visited,
+            &mut memo,
+        )
+    });
+
+    let machine_clone = machines.clone();
+    let task_two = std::thread::spawn(move || {
+        let mut fft_to_dac_visited = std::collections::HashSet::<day_eleven::MachineName>::new();
+        let mut memo = std::collections::HashMap::<day_eleven::MachineName, usize>::new();
+        machine_clone.dfs(
+            day_eleven::MachineName::new(b"svr"),
+            day_eleven::MachineName::new(b"fft"),
+            &mut fft_to_dac_visited,
+            &mut memo,
+        )
+    });
+
+    let machine_clone = machines.clone();
+    let task_three = std::thread::spawn(move || {
+        let mut finished = std::collections::HashSet::<day_eleven::MachineName>::new();
+        let mut memo = std::collections::HashMap::<day_eleven::MachineName, usize>::new();
+        machine_clone.dfs(
+            day_eleven::MachineName::new(b"dac"),
+            day_eleven::MachineName::new(b"out"),
+            &mut finished,
+            &mut memo,
+        )
+    });
+
+    let task_one_results = task_one.join().unwrap();
+    let task_two_results = task_two.join().unwrap();
+    let task_three_results = task_three.join().unwrap();
+
+    println!(
+        "Total paths: {}",
+        task_one_results * task_two_results * task_three_results
+    );
+    println!("Took {:?}", part_two_now.elapsed());
 }
 
 fn day_seven() {
@@ -55,7 +138,7 @@ fn day_seven() {
                 if day_seven::TachyonCell::Beam == cell && timelines.iter().all(|&cell| cell == 0) {
                     timelines[pos] = 1;
                 }
-                if day_seven::TachyonCell::Splitter == cell  {
+                if day_seven::TachyonCell::Splitter == cell {
                     if pos == 0 {
                         timelines[pos + 1] += timelines[pos];
                         timelines[pos] = 0;
